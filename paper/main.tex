@@ -1,0 +1,413 @@
+\documentclass[preprint,12pt,authoryear]{elsarticle}
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage[T1]{fontenc}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
+}
+
+\journal{Astronomy and Computing}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Selection-Gate Circularity and Multi-Modal Benchmarking of Machine-Learning Binary Detection in the Gaia Catalogue of Nearby Stars}
+
+\author[ind]{Anmay Raj\corref{cor1}}
+\ead{anmayraj20@gmail.com}
+\cortext[cor1]{Corresponding author. ORCID: \href{https://orcid.org/0009-0002-2678-7967}{0009-0002-2678-7967}.}
+
+\affiliation[ind]{organization={Independent Researcher},
+            city={Begusarai},
+            state={Bihar},
+            postcode={851101},
+            country={India}}
+
+\begin{abstract}
+Supervised machine-learning benchmarks built on astronomical survey catalogues can exhibit severe target leakage when upstream pipelines enforce hard cuts on the labelled positive class. Auditing the complete 100~pc \emph{Gaia} Catalogue of Nearby Stars ($N=331{,}312$) joined to \emph{Gaia} Data Release~3 (DR3) auxiliary diagnostics ($302{,}197$ matches) and all three primary DR3 Non-Single-Star (NSS) tables ($838{,}228$ rows; $10{,}832$ unique matches), we expose exact upstream selection-gate circularity: $100.00\%$ of confirmed \texttt{Orbital} ($2{,}669$), \texttt{AstroSpectroSB1} ($1{,}469$), \texttt{Acceleration7} ($2{,}505$), and \texttt{Acceleration9} ($2{,}218$) sources satisfy $\mathrm{RUWE}>1.4$, and $99.93$--$100.00\%$ satisfy $\mathrm{ipd\_frac\_multi\_peak}\le 2$. A naive full-sample \texttt{HistGBT} classifier achieves $\mathrm{ROC\text{-}AUC}=0.9937$ ($\mathrm{Recall@FPR\,5\%}=0.9995$)---and retains $0.9904$ even after removing gated columns---by reconstructing the pre-filter from correlated error terms. We establish two selection-aware protocols. Inside the exact upstream gate ($N=36{,}974$, $8{,}860$ positives), \texttt{HistGBT} raises $\mathrm{ROC\text{-}AUC}$/$\mathrm{PR\text{-}AUC}$ from $0.6890$/$0.3552$ (\texttt{RUWE} alone) to $0.9291$/$0.7531$ (spatial CV: $0.9284$; isotonic $\mathrm{ECE}=0.0042$), persisting inside narrow magnitude slices ($G\in[12,14)$: $\mathrm{PR\text{-}AUC}$ $0.3247\to 0.7510$ using astrometry, $C^*$, and colour). Against independent spectroscopic/eclipsing binaries ($76.67\%$ strictly disjoint from astrometric NSS) under exact $1{:}10$ magnitude matching ($\mathrm{SMD}=-0.005$, no magnitude/S/N), \texttt{HistGBT} lifts $\mathrm{ROC\text{-}AUC}$/$\mathrm{PR\text{-}AUC}$ from $0.8433$/$0.2860$ to $0.9263$/$0.5704$ ($0.8130$/$0.2482\to 0.9041$/$0.4673$ strictly disjoint), boosting $P\le 3$~d recall from $48.2\%$ to $80.6\%$. Fixed global thresholds drift by $3.33\times$ in FPR across $G$ ($2.34\%$--$7.81\%$) and $2.70\times$ across colour, motivating regime-stratified calibration.
+\end{abstract}
+
+\begin{keyword}
+Gaia Data Release 3 \sep Binary stars \sep Astroinformatics \sep Machine learning \sep Data leakage \sep Model calibration
+\end{keyword}
+
+\end{frontmatter}
+
+%% -------------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+
+The \emph{Gaia} mission \citep{GaiaVallenari2023} has transformed stellar multiplicity studies by providing uniform, high-precision astrometry, photometry, and radial velocities across the sky. Prior to the publication of explicit orbital solutions, the renormalised unit weight error (\texttt{RUWE})---a colour- and magnitude-normalized goodness-of-fit statistic for the single-star astrometric model \citep{Lindegren2021_A2}---became the canonical heuristic for flagging unresolved companions \citep{Belokurov2020,Penoyre2020,Penoyre2022}. With \emph{Gaia} Data Release~3 (DR3), the Data Processing and Analysis Consortium (DPAC) published more than $800{,}000$ non-single-star (NSS) orbital, acceleration, and spectroscopic trend solutions \citep{Halbwachs2023,Arenou2023}, creating a rich labelled resource for training and benchmarking machine-learning (ML) binary classifiers.
+
+However, training supervised classifiers directly on cross-matched survey catalogues introduces a subtle form of \emph{target leakage} \citep{Kaufman2012}: when positive ground-truth labels are produced by an upstream selection pipeline that enforces hard cuts on survey quality indicators, a flexible classifier evaluated over the full catalogue can achieve near-perfect ranking scores simply by reconstructing the pipeline's pre-filter boundary rather than learning astrophysical multiplicity. In \emph{Gaia} DR3, astrometric orbital and acceleration fitting was applied selectively to sources satisfying upstream quality and goodness-of-fit cuts including $\mathrm{RUWE}>1.4$ and low image-parameter-determination (IPD) multi-peak fractions \citep{Halbwachs2023}. Furthermore, because the complementary negative pool consists of \emph{unlabelled} stars rather than confirmed single stars (including undetected short-period, face-on, wide, and low-mass-ratio companions), standard receiver operating characteristic (ROC) summaries under strong class imbalance can mask substantial false-positive and calibration flaws \citep{SaitoRehmsmeier2015,Guo2017}.
+
+In this study, we perform an end-to-end, reproducible diagnostic benchmark on the volume-complete 100~pc \emph{Gaia} Catalogue of Nearby Stars (GCNS; \citealt{Smart2021_GCNS}) joined to \emph{Gaia} DR3 auxiliary parameters and all three primary DR3 NSS tables. Our goals are strictly methodological and astroinformatic:
+\begin{enumerate}
+  \item Quantify empirically the exact upstream \texttt{RUWE} and \texttt{ipd\_\allowbreak frac\_\allowbreak multi\_\allowbreak peak} selection gates across every DR3 NSS solution subtype inside 100~pc, and test whether naive feature removal eliminates leakage.
+  \item Establish two leak-free evaluation protocols: (a) \emph{within-gate} astrometric discrimination inside $\mathrm{RUWE}>1.4 \land \mathrm{ipd\_frac\_multi\_peak}\le 2$ (Protocol~A), and (b) \emph{independent non-astrometric ground truth} using spectroscopic and eclipsing binaries (\texttt{SB1}, \texttt{SB2}, \texttt{EclipsingBinary}, and RV-trend solutions) with a brightness-matched control (Protocol~B).
+  \item Benchmark classical heuristics, unsupervised anomaly detectors, and calibrated supervised models using both stratified and Galactic spatial-block cross-validation \citep{Roberts2017}, reporting precision--recall AUC (PR-AUC), ROC-AUC, fixed-FPR recall, Brier score, and Expected Calibration Error (ECE).
+  \item Measure orbital-period visibility across $0.2$--$10{,}000$~d, deconfound brightness and photometric-S/N shortcuts through narrow magnitude slices, and audit threshold stability across magnitude, colour, distance, Galactic latitude, and visibility periods.
+\end{enumerate}
+
+%% -------------------------------------------------------------------------
+\section{Data and Feature Engineering}
+\label{sec:data}
+
+\subsection{Official Archival Sources}
+
+All data were retrieved from public ESA and GAVO archives with exact SHA-256 provenance tracking:
+\begin{itemize}
+  \item \textbf{Base 100~pc volume:} The complete \texttt{gcns.main} table \citep{Smart2021_GCNS} ($N=331{,}312$ unique \texttt{source\_id}s), fetched from the GAVO Heidelberg TAP mirror (\url{https://dc.g-vo.org/tap/sync}). This supplies astrometry, \texttt{ruwe}, \texttt{ipd\_\allowbreak frac\_\allowbreak multi\_\allowbreak peak}, $G/G_{\mathrm{BP}}/G_{\mathrm{RP}}$ photometry and flux-over-error ratios, \texttt{phot\_\allowbreak bp\_\allowbreak rp\_\allowbreak excess\_\allowbreak factor}, and EDR3-era \texttt{adoptedrv}.
+  \item \textbf{\emph{Gaia} DR3 auxiliary parameters:} All $574{,}531$ rows of \texttt{gaia.dr3lite} with $\varpi>10$~mas fetched in five parallax-indexed shells, yielding $302{,}197$ exact \texttt{source\_id} matches inside GCNS for \texttt{astrometric\_\allowbreak excess\_\allowbreak noise}, \texttt{visibility\_\allowbreak periods\_\allowbreak used}, \texttt{astrometric\_\allowbreak params\_\allowbreak solved}, and DR3 radial-velocity measurements ($169{,}633$ valid \texttt{radial\_\allowbreak velocity\_\allowbreak error} entries).
+  \item \textbf{NSS ground-truth tables:} Official bulk archives from the ESA \emph{Gaia} DR3 CDN (\url{https://cdn.gea.esac.esa.int/Gaia/gdr3/Non-single_stars/}): \texttt{Nss\allowbreak TwoBodyOrbit\_1.\allowbreak csv.gz} ($443{,}205$ rows; $437{,}275$ unique sources), \texttt{Nss\allowbreak AccelerationAstro\_1.\allowbreak csv.gz} ($338{,}215$ rows), and \texttt{Nss\allowbreak NonLinearSpectro\_1.\allowbreak csv.gz} ($56{,}808$ rows), totalling $838{,}228$ NSS rows.
+\end{itemize}
+
+Cross-matching against the $331{,}312$ GCNS sources yields $10{,}832$ unique sources ($3.27\%$) carrying at least one published DR3 NSS solution: $5{,}959$ in two-body orbits, $4{,}723$ in astrometric accelerations, and $529$ in non-linear spectroscopic trends, with overlaps of $123$ (TBO$\cap$ACC), $15$ (TBO$\cap$NLS), and $241$ (ACC$\cap$NLS). We define \texttt{is\_astro\_nss} ($N=8{,}861$) as the union of \texttt{Orbital} (including \texttt{OrbitalAlternative}), \texttt{AstroSpectroSB1}, \texttt{Acceleration7}, and \texttt{Acceleration9}. The independent non-astrometric spectroscopic/eclipsing channel (\texttt{SB1}, \texttt{SB1C}, \texttt{SB2}, \texttt{SB2C}, \texttt{EclipsingBinary}, \texttt{EclipsingSpectro}, and \texttt{NLS}) comprises $2{,}276$ unique sources after excluding $8{,}330$ purely astrometric-NSS sources from the negative pool ($N_{\mathrm{B}}=322{,}982$, prevalence $0.70\%$). Note that GCNS is an EDR3-based catalogue while DR3 kept the EDR3 single-star astrometric solution unchanged \citep{GaiaVallenari2023}.
+
+\subsection{Derived Astrophysical and Quality Features}
+
+For every source we compute heliocentric distance $d=1000/\varpi$~pc, relative parallax uncertainty $\sigma_\varpi/\varpi$, total proper motion $\mu=\sqrt{\mu_{\alpha*}^2+\mu_\delta^2}$ and proper-motion S/N, Galactic coordinates $(l,b)$ via \texttt{astropy.coordinates.SkyCoord} \citep{Astropy2022}, colour $G_{\mathrm{BP}}-G_{\mathrm{RP}}$, absolute magnitude $M_G=G+5\log_{10}(\varpi/1000)+5$, and $\log_{10}$ flux-over-error ratios in $G$, $G_{\mathrm{BP}}$, and $G_{\mathrm{RP}}$. We compute the exact piecewise corrected BP/RP flux excess factor $C^*$ following \citet{Riello2021}:
+\begin{equation}
+  C^* = C - \resizebox{0.82\linewidth}{!}{$\displaystyle \begin{cases}
+    1.154360 + 0.033772\,c + 0.032277\,c^2, & c < 0.5, \\
+    1.162004 + 0.011464\,c + 0.049255\,c^2 - 0.005879\,c^3, & 0.5 \le c < 4.0, \\
+    1.057572 + 0.140537\,c, & c \ge 4.0,
+  \end{cases}$}
+\end{equation}
+where $c \equiv G_{\mathrm{BP}}-G_{\mathrm{RP}}$.
+
+To measure photometric binary elevation ($\Delta M_G$) without self-contaminating the empirical baseline, we fit a monotonic-safe Piecewise Cubic Hermite Interpolating Polynomial (PCHIP) main-sequence ridge $M_{G,\mathrm{MS}}(c)$ using sliding colour medians (step $0.05$~mag, half-width $0.08$~mag, minimum $50$ stars/bin) exclusively over high-purity unlabelled stars satisfying $\mathrm{RUWE}<1.25$, $\mathrm{ipd\_frac\_multi\_peak}=0$, no NSS solution, and excluding white dwarfs ($M_G>10.5$, $c<1.35$) and giants ($M_G<3.5$, $c>1.0$). This clean pool contains $196{,}527$ stars across $71$ ridge nodes spanning $c\in[0.418,3.891]$~mag, yielding valid $\Delta M_G = M_G - M_{G,\mathrm{MS}}(c)$ offsets (negative = brighter) for $307{,}441$ sources.
+
+%% -------------------------------------------------------------------------
+\section{Benchmark Protocols and Methodology}
+\label{sec:methods}
+
+All experiments use fixed random seed \texttt{20261229} and \texttt{scikit-learn} \citep{Pedregosa2011}. We explicitly treat the negative class as \emph{unlabelled field stars} rather than confirmed singles (positive--unlabelled structure) and report both ROC-AUC and PR-AUC \citep{SaitoRehmsmeier2015}, recall at fixed false-positive rates ($\mathrm{FPR}=1\%$ and $5\%$), Brier score, and 10-bin equal-width Expected Calibration Error ($\mathrm{ECE}$; \citealt{Guo2017}); reliability diagrams (Figure~\ref{fig:cal}a) use 12 quantile-spaced bins so every bin holds equal statistical weight. Confidence intervals (95\%) are obtained via $400$-draw non-parametric bootstrapping on out-of-fold (OOF) predictions. Table~\ref{tab:features} summarizes the exact $17$ non-RV feature columns, protocol inclusions, preprocessing steps, and model hyperparameters.
+
+\begin{table}[tbp]
+\centering
+\caption{Complete feature inventory ($17$ non-RV columns) and model preprocessing/hyperparameters across benchmark protocols. \texttt{HistGBT} handles missing values natively; all other supervised and unsupervised models apply median imputation (\texttt{SimpleImputer}), with \texttt{RobustScaler} added for \texttt{LogReg}, \texttt{MLP}, \texttt{Mahalanobis}, and \texttt{IsolationForest}.}
+\label{tab:features}
+\footnotesize
+\setlength{\tabcolsep}{3.8pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Block & Feature Columns & P0 (no gate) & PA (Gate) & PB-Bright / Matched \\
+\midrule
+Astrometry & \texttt{ruwe}, $\epsilon_i$ (\texttt{astrometric\_excess\_noise}) & Excl. & Incl. & Incl. \\
+ & \texttt{rel\_plx\_err}, \texttt{pm\_tot\_masyr}, \texttt{pm\_snr}, \texttt{visibility\_periods\_used} & Incl. & Incl. & Incl. \\
+Photometry & \texttt{phot\_g\_mean\_mag}, \texttt{log\_g\_snr}, \texttt{log\_bp\_snr}, \texttt{log\_rp\_snr} & Incl. & Incl. & Excl. \\
+ & \texttt{bp\_rp}, \texttt{c\_star} ($C^*$), \texttt{phot\_bp\_rp\_excess\_factor} & Incl. & Incl. & Incl. \\
+CMD & \texttt{M\_G}, \texttt{delta\_mg} ($\Delta M_G$, clean PCHIP ridge) & Incl. & Incl. & Incl. \\
+Spatial/IPD & \texttt{distance\_pc}, \texttt{abs\_gal\_b\_deg} & Incl. & Incl. & Incl. \\
+ & \texttt{ipd\_frac\_multi\_peak} & Excl. & Excl.$^{a}$ & Incl. \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Key hyperparameters (\texttt{seed=20261229}):} \texttt{LogReg} ($C=1.0$, max\_iter=500); \texttt{RandomForest} ($200$ trees, max\_depth=14, min\_samples\_leaf=10);} \\
+\multicolumn{5}{@{}l}{\texttt{HistGBT} (max\_iter=250, max\_depth=6, lr=0.06, min\_samples\_leaf=30, $\ell_2=1.0$); \texttt{MLP} (64--32, $\alpha=10^{-3}$, early stopping);} \\
+\multicolumn{5}{@{}l}{\texttt{IsolationForest} (200 trees, auto contamination); \texttt{Mahalanobis} (0.1--99.9\% winsorised empirical covariance).} \\
+\bottomrule
+\end{tabular}}
+\par\vspace{0.2em}
+\raggedright\scriptsize $^{a}$Excluded inside Protocol~A because the gate restricts $\mathrm{ipd\_\allowbreak frac\_\allowbreak multi\_\allowbreak peak}\le 2$. Table~\ref{tab:narrow} narrow-slice controls additionally omit all photometry S/N columns and \texttt{phot\_g\_mean\_mag}.
+\end{table}
+
+We define three contrasting evaluation protocols:
+\begin{itemize}
+  \item \textbf{Protocol~0 (Naive Circular --- leakage diagnostic):} Full GCNS ($N=331{,}312$), target \texttt{is\_astro\_nss} ($N_+=8{,}861$), evaluated with \texttt{HistGBT} using (i) \texttt{ruwe} only, (ii) all $17$ non-RV features, and (iii) all features excluding \texttt{ruwe}, \texttt{ipd\_\allowbreak frac\_\allowbreak multi\_\allowbreak peak}, and \texttt{astrometric\_\allowbreak excess\_\allowbreak noise}.
+  \item \textbf{Protocol~A (Leak-Free Within-Gate):} Restricted to sources already passing the exact empirical upstream gate $\mathrm{RUWE}>1.4 \land \mathrm{ipd\_frac\_multi\_peak}\le 2$ ($N=36{,}974$, $N_+=8{,}860$, prevalence $23.96\%$). Inside this pool we compare four single-feature heuristics (\texttt{RUWE}, \texttt{astrometric\_\allowbreak excess\_\allowbreak noise}, $|C^*|$, $-\Delta M_G$), two unsupervised anomaly detectors (winsorised Mahalanobis distance and \texttt{IsolationForest}), and four supervised classifiers (\texttt{LogisticRegression}, \texttt{RandomForest}, \texttt{HistGBT}, \texttt{MLPClassifier}). We test both stratified 5-fold cross-validation and six-block Galactic spatial cross-validation ($3$ longitude sectors $\times$ $2$ hemispheres; \citealt{Roberts2017}), plus Platt (sigmoid) and isotonic probability calibration via nested 3-fold CV.
+  \item \textbf{Protocol~B (Independent Non-Astrometric Ground Truth):} Target \texttt{SB1+SB2+EclipsingBinary+NLS} ($N_+=2{,}276$, excluding pure \texttt{is\_astro\_nss} stars from negatives; $N=322{,}982$), evaluated both over the full sample and inside a brightness-matched RVS control window ($G\in[8.0,13.5]$, $N=82{,}332$, $N_+=1{,}657$, prevalence $2.01\%$) with apparent magnitude and all flux-S/N features removed.
+\end{itemize}
+
+Because radial-velocity availability itself correlates strongly with apparent brightness, \texttt{radial\_\allowbreak velocity\_\allowbreak error} is excluded from the primary feature matrix and evaluated only in a dedicated RV-complete sensitivity check inside Protocol~A ($N=26{,}609$).
+
+%% -------------------------------------------------------------------------
+\section{Results}
+\label{sec:results}
+
+\subsection{Empirical Audit of Upstream Selection Gates}
+
+Table~\ref{tab:gate} and Figure~\ref{fig:gate} reveal two exact upstream pipeline boundaries inside GCNS. Every single \texttt{Orbital} ($N=2{,}669$), \texttt{AstroSpectroSB1} ($N=1{,}469$), \texttt{Acceleration7} ($N=2{,}505$), and \texttt{Acceleration9} ($N=2{,}218$) star satisfies $\mathrm{RUWE}>1.4$ ($100.00\%$, minimum $1.401$--$1.431$) and \texttt{astrometric\_\allowbreak excess\_\allowbreak noise} $>0$ ($100.00\%$). Simultaneously, \texttt{Orbital}, \texttt{Acceleration7}, and \texttt{Acceleration9} exhibit exactly $0.00\%$ with $\mathrm{ipd\_frac\_multi\_peak}>2$, and \texttt{AstroSpectroSB1} exhibits only $0.07\%$ ($1/1{,}469$).
+
+\begin{table}[tbp]
+\centering
+\caption{Empirical upstream selection-gate audit across \emph{Gaia} DR3 NSS solution subtypes inside GCNS (100~pc, $N=331{,}312$).}
+\label{tab:gate}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+NSS Subtype & $N$ & $\mathrm{RUWE}_{\min}$ & $\mathrm{RUWE}_{\mathrm{med}}$ & $\mathrm{RUWE}>1.4$ & $\mathrm{IPD}>2$ & Gate Pass$^{a}$ & $\epsilon_i>0$ & $G_{\mathrm{med}}$ \\
+ & & & & (\%) & (\%) & (\%) & (\%) & (mag) \\
+\midrule
+\texttt{Orbital} & 2{,}669 & 1.402 & 6.383 & 100.00 & 0.00 & 100.00 & 100.00 & 13.32 \\
+\texttt{AstroSpectroSB1} & 1{,}469 & 1.431 & 9.832 & 100.00 & 0.07 & 99.93 & 100.00 & 10.12 \\
+\texttt{Acceleration7} & 2{,}505 & 1.401 & 2.710 & 100.00 & 0.00 & 100.00 & 100.00 & 13.49 \\
+\texttt{Acceleration9} & 2{,}218 & 1.428 & 5.906 & 100.00 & 0.00 & 100.00 & 100.00 & 13.10 \\
+\midrule
+\texttt{OrbitalTargetedSearch} & 385 & 0.843 & 5.257 & 89.61 & 9.61 & 81.82 & 99.74 & 8.15 \\
+\texttt{SB1} (incl.\ \texttt{SB1C}) & 1{,}382 & 0.852 & 2.941 & 81.77 & 10.71 & 72.21 & 99.92 & 9.58 \\
+\texttt{SB2} (incl.\ \texttt{SB2C}) & 351 & 0.629 & 1.165 & 37.32 & 4.27 & 34.47 & 99.71 & 8.25 \\
+\texttt{NLS\_RV\_Trend} & 529 & 0.896 & 5.988 & 94.71 & 2.27 & 92.44 & 100.00 & 9.29 \\
+\texttt{EclipsingBinary} & 15 & 0.931 & 1.006 & 13.33 & 0.00 & 13.33 & 93.33 & 7.55 \\
+\midrule
+Any NSS & 10{,}832 & 0.629 & 4.523 & 94.96 & 1.94 & 93.28 & 99.96 & 11.70 \\
+Unlabelled GCNS & 320{,}480 & 0.464 & 1.069 & 14.29 & 8.57 & 8.38 & 82.92 & 15.23 \\
+\bottomrule
+\end{tabular}}
+\par\vspace{0.2em}
+\raggedright\scriptsize $^{a}$Satisfies both $\mathrm{RUWE}>1.4$ and $\mathrm{ipd\_frac\_multi\_peak}\le 2$. $\epsilon_i$ denotes \texttt{astrometric\_\allowbreak excess\_\allowbreak noise}.
+\end{table}
+
+By contrast, the spectroscopic and photometric channels are \emph{not} constrained by this astrometric pre-filter: \texttt{SB2} has median $\mathrm{RUWE}=1.165$ (only $37.32\%$ above $1.4$), \texttt{SB1} reaches $81.77\%$ above $1.4$ with $10.71\%$ showing $\mathrm{ipd\_frac\_multi\_peak}>2$ (indicative of partially resolved companions or hierarchical triples excluded by the astrometric pipeline), and \texttt{EclipsingBinary} shows only $13.33\%$ with $\mathrm{RUWE}>1.4$. Notably, unlabelled GCNS stars are substantially fainter ($G_{\mathrm{med}}=15.23$~mag) than confirmed NSS binaries ($G_{\mathrm{med}}=11.70$~mag), introducing a second selection gradient that must be controlled explicitly.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_gate_circularity.pdf}
+  \caption{(a)~Empirical fraction of sources passing $\mathrm{RUWE}>1.4$ and $\mathrm{ipd\_frac\_multi\_peak}>2$ across \emph{Gaia} DR3 NSS subtypes in GCNS (100~pc), exposing the exact upstream pre-filter box for \texttt{Orbital}, \texttt{AstroSpectroSB1}, \texttt{Acceleration7}, and \texttt{Acceleration9}. (b)~Corresponding $\log_{10}(\mathrm{RUWE})$ distributions (whiskers exclude outliers for clarity) relative to the $\mathrm{RUWE}=1.4$ vertical threshold.}
+  \label{fig:gate}
+\end{figure}
+
+\subsection{Naive Leakage vs.\ Leak-Free Benchmarks}
+
+Table~\ref{tab:bench} and Figure~\ref{fig:rocpr} summarize all three benchmark protocols. Under \textbf{Protocol~0} (naive full-sample training against \texttt{is\_astro\_nss}), \texttt{HistGBT} achieves $\mathrm{ROC\text{-}AUC}=0.9937$ ($\mathrm{PR\text{-}AUC}=0.7480$, $\mathrm{Recall@FPR\,5\%}=0.9995$). Crucially, merely dropping \texttt{ruwe}, \texttt{ipd\_\allowbreak frac\_\allowbreak multi\_\allowbreak peak}, and \texttt{astrometric\_\allowbreak excess\_\allowbreak noise} \emph{fails to cure the leakage}: \texttt{ROC\text{-}AUC} remains $0.9904$ ($\mathrm{Recall@FPR\,5\%}=0.9804$) because correlated uncertainty and photometry terms ($\sigma_\varpi/\varpi$, $C^*$, flux S/N) implicitly reconstruct the single-star fit quality gate.
+
+\begin{table}[tbp]
+\centering
+\caption{Benchmark performance across Protocol~0 (naive circular leakage diagnostic), Protocol~A (leak-free within-gate, $N=36{,}974$, $23.96\%$ positive), Protocol~B (independent RV/eclipsing ground truth, $N=322{,}982$, $0.70\%$ positive), and brightness-matched Protocol~B-Bright ($G\in[8,13.5]$, $N=82{,}332$, $2.01\%$ positive, no magnitude/S/N features).}
+\label{tab:bench}
+\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+Protocol & Model (CV) & ROC-AUC & PR-AUC & Rec@1\% & Rec@5\% & Brier & ECE \\
+\midrule
+P0 (Naive) & \texttt{HistGBT}, \texttt{RUWE} only (5F) & 0.9473 & 0.2109 & 0.0947 & 0.5028 & 0.0217 & 0.0005 \\
+P0 (Naive) & \texttt{HistGBT}, full w/ gate (5F) & 0.9937 & 0.7480 & 0.7927 & 0.9995 & 0.0104 & 0.0010 \\
+P0 (Naive) & \texttt{HistGBT}, no gate cols (5F) & 0.9904 & 0.7185 & 0.7469 & 0.9804 & 0.0115 & 0.0020 \\
+\midrule
+PA (Gate) & Heuristic: \texttt{RUWE} & 0.6890 & 0.3552 & 0.0225 & 0.0962 & -- & -- \\
+PA (Gate) & Heuristic: $\epsilon_i$ (\texttt{aen}) & 0.6120 & 0.2855 & 0.0074 & 0.0518 & -- & -- \\
+PA (Gate) & Heuristic: $|C^*|$ & 0.2483 & 0.1556 & 0.0000 & 0.0000 & -- & -- \\
+PA (Gate) & Heuristic: $-\Delta M_G$ & 0.4313 & 0.2033 & 0.0025 & 0.0283 & -- & -- \\
+PA (Gate) & Unsup.: Mahalanobis & 0.4180 & 0.1938 & 0.0028 & 0.0115 & -- & -- \\
+PA (Gate) & Unsup.: IsolationForest & 0.4647 & 0.2118 & 0.0000 & 0.0103 & -- & -- \\
+PA (Gate) & \texttt{LogReg} (5F) & 0.8633 & 0.6091 & 0.0777 & 0.3416 & 0.1256 & 0.0242 \\
+PA (Gate) & \texttt{MLP} (5F) & 0.9225 & 0.7390 & 0.1702 & 0.4997 & 0.0966 & 0.0098 \\
+PA (Gate) & \texttt{RandomForest} (5F) & 0.9262 & 0.7521 & 0.1661 & 0.5281 & 0.0949 & 0.0282 \\
+PA (Gate) & \texttt{HistGBT} (5F)$^{a}$ & \textbf{0.9291} & \textbf{0.7531} & 0.1651 & 0.5214 & 0.0921 & 0.0080 \\
+PA (Gate) & \texttt{HistGBT} (Spatial 6F) & 0.9284 & 0.7500 & 0.1605 & 0.5216 & 0.0926 & 0.0086 \\
+PA (Gate) & \texttt{HistGBT}+Sigmoid (5F) & 0.9296 & 0.7561 & 0.1638 & 0.5208 & 0.0918 & 0.0070 \\
+PA (Gate) & \texttt{HistGBT}+Isotonic (5F) & 0.9293 & 0.7556 & 0.1660 & 0.5234 & 0.0919 & \textbf{0.0042} \\
+\midrule
+PB (Indep.) & Heuristic: \texttt{RUWE} & 0.8459 & 0.0398 & 0.0576 & 0.3708 & -- & -- \\
+PB (Indep.) & Heuristic: $-\Delta M_G$ & 0.6909 & 0.0143 & 0.0360 & 0.1296 & -- & -- \\
+PB (Indep.) & Heuristic: $|C^*|$ & 0.1941 & 0.0040 & 0.0000 & 0.0009 & -- & -- \\
+PB (Indep.) & \texttt{RandomForest} (5F) & 0.9839 & 0.3588 & 0.6142 & 0.9271 & 0.0053 & 0.0011 \\
+PB (Indep.) & \texttt{HistGBT} (5F)$^{b}$ & 0.9836 & 0.3417 & 0.6028 & 0.9196 & 0.0054 & 0.0007 \\
+\midrule
+PB-Bright & Heuristic: \texttt{RUWE} & 0.8178 & 0.0677 & 0.0223 & 0.2070 & -- & -- \\
+PB-Bright & \texttt{HistGBT} no-mag (5F)$^{c}$ & \textbf{0.9432} & \textbf{0.3231} & 0.3162 & 0.6916 & 0.0158 & 0.0012 \\
+\bottomrule
+\end{tabular}}
+\par\vspace{0.2em}
+\raggedright\scriptsize 95\% bootstrap CIs (400 draws): $^{a}$ROC-AUC $[0.9265,0.9315]$, PR-AUC $[0.7438,0.7618]$; $^{b}$ROC-AUC $[0.9824,0.9849]$, PR-AUC $[0.3234,0.3616]$; $^{c}$ROC-AUC $[0.9386,0.9477]$, PR-AUC $[0.3010,0.3497]$.
+\end{table}
+
+Inside \textbf{Protocol~A} (within-gate), \texttt{RUWE} alone drops to $\mathrm{ROC\text{-}AUC}=0.6890$ ($\mathrm{PR\text{-}AUC}=0.3552$, only $9.62\%$ recall at $5\%$ FPR). Unsupervised anomaly detectors perform below chance (\texttt{Mahalanobis}: $0.4180$; \texttt{IsolationForest}: $0.4647$) because the most extreme outliers inside $\mathrm{RUWE}>1.4$ are \emph{blended, crowded, or contaminated} sources rather than clean Keplerian orbits. By contrast, supervised non-linear models substantially improve separation: \texttt{HistGBT} reaches $\mathrm{ROC\text{-}AUC}=0.9291$ and $\mathrm{PR\text{-}AUC}=0.7531$ ($52.14\%$ recall at $5\%$ FPR), closely followed by \texttt{RandomForest} ($0.9262$/$0.7521$) and \texttt{MLP} ($0.9225$/$0.7390$), while linear \texttt{LogReg} lags at $0.8633$/$0.6091$. Crucially, Galactic six-block spatial CV confirms negligible sky-region overfitting ($\mathrm{ROC\text{-}AUC}=0.9284$, $\mathrm{PR\text{-}AUC}=0.7500$, $\Delta\mathrm{AUC}=-0.0007$). Adding DR3 \texttt{radial\_\allowbreak velocity\_\allowbreak error} on the RV-complete subset ($N=26{,}609$) yields a modest further gain from $\mathrm{ROC\text{-}AUC}=0.9232$ ($\mathrm{PR\text{-}AUC}=0.7632$) to $0.9275$ ($0.7737$).
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_roc_pr_benchmarks.pdf}
+  \caption{Out-of-fold ROC (left) and precision--recall (right) curves for leak-free Protocol~A (top row; within-gate $\mathrm{RUWE}>1.4 \land \mathrm{ipd\_frac\_multi\_peak}\le 2$) and brightness-matched Protocol~B-Bright (bottom row; independent RV/eclipsing binaries with $G\in[8,13.5]$ and no magnitude/flux-S/N features). Legend values report AUC.}
+  \label{fig:rocpr}
+\end{figure}
+
+Against independent non-astrometric binaries (\textbf{Protocol~B}), full-sample \texttt{HistGBT} reaches $\mathrm{ROC\text{-}AUC}=0.9836$ ($\mathrm{PR\text{-}AUC}=0.3417$). Of the $2{,}276$ spectroscopic/eclipsing positives, $531$ ($23.33\%$) also carry an \texttt{is\_astro\_nss} entry ($260$ \texttt{SB1}, $28$ \texttt{SB2}, $0$ \texttt{EclipsingBinary}, $243$ \texttt{NLS}), leaving $1{,}745$ ($76.67\%$) strictly disjoint from astrometric NSS labels. Moreover, restricting to $G\in[8.0,13.5]$ alone leaves a substantial brightness imbalance (positive mean $G=10.145\pm 1.372$~mag vs.\ negative $11.340\pm 1.551$~mag; standardized mean difference $\mathrm{SMD}=-0.816$). Table~\ref{tab:pbindep} therefore evaluates both \emph{exact $1{:}10$ $0.25$-mag matching} ($\mathrm{SMD}=-0.005$) and a \emph{strictly disjoint} subset removing all \texttt{is\_astro\_nss} sources from both positives and negatives. In every control---all omitting $G$ and flux-S/N features---multi-modal \texttt{HistGBT} substantially outperforms \texttt{RUWE} alone, roughly doubling PR-AUC even under the strictest disjoint magnitude-matched evaluation ($0.2482\to 0.4673$).
+
+\begin{table}[tbp]
+\centering
+\caption{Protocol~B robustness controls: exact $1{:}10$ $0.25$-mag matching ($G\in[8,13.5]$, $\mathrm{SMD}=-0.005$) and strict disjointness from \texttt{is\_astro\_nss} (all models omit $G$ magnitude and flux-S/N features).}
+\label{tab:pbindep}
+\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Protocol~B Control Subset & $N$ ($N_+$) & \multicolumn{2}{c}{\texttt{RUWE} only} & \multicolumn{2}{c}{\texttt{HistGBT} (no mag/S/N)} & Rec@5\% \\
+ & & ROC-AUC & PR-AUC & ROC-AUC & PR-AUC & (HGB) \\
+\midrule
+$G\in[8,13.5]$ unmatched ($\mathrm{SMD}=-0.816$) & 82{,}332 (1{,}657) & 0.8178 & 0.0677 & 0.9432 & 0.3231 & 0.6916 \\
+$G\in[8,13.5]$, $1{:}10$ mag-matched ($\mathrm{SMD}=-0.005$) & 18{,}227 (1{,}657) & 0.8433 & 0.2860 & 0.9263 & 0.5704 & 0.5830 \\
+Disjoint (no \texttt{astro\_nss}), unmatched & 81{,}868 (1{,}193) & 0.7756 & 0.0387 & 0.9288 & 0.1965 & 0.6077 \\
+Disjoint (no \texttt{astro\_nss}), $1{:}10$ mag-matched & 13{,}123 (1{,}193) & 0.8130 & 0.2482 & 0.9041 & 0.4673 & 0.4753 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Why Photometric Excess ($C^*$) Drives the Gain: Deconfounding Shortcuts}
+
+Progressive feature ablation (Figure~\ref{fig:ablation}) shows that adding photometry and $C^*$ produces the largest single performance leap in both Protocol~A ($\mathrm{PR\text{-}AUC}$: $0.4109\to 0.7509$) and Protocol~B-Bright ($0.1066\to 0.3059$), with CMD features adding a further boost specifically in Protocol~B-Bright ($\mathrm{ROC\text{-}AUC}$: $0.9223\to 0.9425$).
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig4_ablation.pdf}
+  \caption{Progressive feature-block ablation using five-fold out-of-fold \texttt{HistGBT} for (a)~Protocol~A (within-gate) and (b)~Protocol~B-Bright ($G\in[8,13.5]$, excluding $G$ and flux-S/N features). The largest gain arises from adding corrected BP/RP excess ($C^*$) and colour/photometric consistency.}
+  \label{fig:ablation}
+\end{figure}
+
+To verify that this jump is not merely an artefact of $G$-magnitude selection, we evaluate \texttt{HistGBT} inside narrow magnitude slices of Protocol~A using \emph{no} apparent magnitude and \emph{no} flux-S/N features (Table~\ref{tab:narrow}). In every slice, adding only $C^*$ and $G_{\mathrm{BP}}-G_{\mathrm{RP}}$ to astrometry raises $\mathrm{PR\text{-}AUC}$ by $+0.23$ to $+0.43$ over \texttt{RUWE} alone ($+0.2326$, $+0.4263$, and $+0.4151$). Physically, the single-feature AUC of $C^*$ inside Protocol~A is inverted ($0.2614$): confirmed astrometric orbits have nearly zero BP/RP excess (median $|C^*|=0.0023$--$0.0075$, Table~\ref{tab:gate}), whereas the unlabelled $\mathrm{RUWE}>1.4$ pool is heavily populated by blended, partially resolved, or background-contaminated sources with inflated $C^*$ (and lower photometric consistency) that fail single-PSF Keplerian orbit fitting.
+
+\begin{table}[tbp]
+\centering
+\caption{Deconfounding control inside narrow magnitude slices of Protocol~A (all models omit $G$ magnitude and flux-S/N features).}
+\label{tab:narrow}
+\footnotesize
+\setlength{\tabcolsep}{4.8pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Magnitude Slice & $N$ ($N_+$) & \multicolumn{2}{c}{\texttt{RUWE} only} & \multicolumn{2}{c}{Astro + $C^*$ + $G_{\mathrm{BP}}-G_{\mathrm{RP}}$} & $\Delta$PR-AUC \\
+ & & ROC-AUC & PR-AUC & ROC-AUC & PR-AUC & \\
+\midrule
+$G\in[10,12)$ & 6{,}537 (1{,}901) & 0.7419 & 0.4607 & 0.8794 & 0.6933 & $+0.2326$ \\
+$G\in[12,14)$ & 9{,}996 (2{,}113) & 0.7046 & 0.3247 & 0.9325 & 0.7510 & $+0.4263$ \\
+$G\in[14,16)$ & 9{,}542 (2{,}244) & 0.6466 & 0.3145 & 0.9283 & 0.7296 & $+0.4151$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Orbital-Period Visibility Function}
+
+Figure~\ref{fig:period} evaluates recall across seven orbital-period bins on the independent spectroscopic binary sample (\texttt{SB1}+\texttt{SB2}, $N=1{,}733$ with published periods). Below $P=10$~d, the physical astrometric wobble is smaller than \emph{Gaia}'s single-transit precision for many systems: $\mathrm{RUWE}>1.4$ recovers only $48.2\%$ ($P\le 3$~d, median $\mathrm{RUWE}=1.36$) and $49.0\%$ ($3<P\le 10$~d, median $1.38$), while CMD brightening ($\Delta M_G<-0.35$~mag) independently flags $47.3$--$50.6\%$ of near-equal-mass tight pairs. Recall of $\mathrm{RUWE}>1.4$ rises monotonically to $68.3\%$ ($10$--$30$~d), $89.4\%$ ($30$--$100$~d), $94.6\%$ ($100$--$300$~d), $96.7\%$ ($300$--$1{,}000$~d), and $99.3\%$ ($>1{,}000$~d). Combining multi-modal features in \texttt{HistGBT} (at fixed $5\%$ FPR) boosts recall on the shortest-period bins dramatically: $80.6\%$ at $P\le 3$~d ($+32.4$~pp over $\mathrm{RUWE}>1.4$) and $84.5\%$ at $3$--$10$~d ($+35.4$~pp), reaching $99.6\%$ at $300$--$1{,}000$~d.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/fig3_period_visibility.pdf}
+  \caption{Orbital-period visibility function on independent spectroscopic binaries (\texttt{SB1}+\texttt{SB2}, $N=1{,}733$). Top: recall across seven period bins comparing single-feature heuristics against \texttt{HistGBT} at fixed $5\%$ FPR. Bottom: sample size per period bin.}
+  \label{fig:period}
+\end{figure}
+
+\subsection{Probability Calibration and Regime Bias Audit}
+
+Figure~\ref{fig:cal} shows reliability diagrams for Protocol~A. Raw \texttt{HistGBT} is already well calibrated ($\mathrm{ECE}=0.0080$, $\mathrm{Brier}=0.0921$), and post-hoc isotonic regression halves calibration error to $\mathrm{ECE}=0.0042$ ($\mathrm{Brier}=0.0919$) while Platt scaling achieves the lowest Brier score ($0.0918$, $\mathrm{ECE}=0.0070$). Because the negative pool contains unlabelled binaries, predicted probabilities represent calibrated \emph{likelihoods of holding a published DR3 astrometric NSS solution} rather than absolute astrophysical binary fractions.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig5_calibration.pdf}
+  \caption{(a)~Twelve-bin quantile reliability diagram for raw and isotonic-calibrated \texttt{HistGBT} under Protocol~A (reported ECE values in the legend use 10 equal-width bins). (b)~Normalized out-of-fold predicted probability densities separating unlabelled high-\texttt{RUWE} sources from confirmed astrometric NSS binaries.}
+  \label{fig:cal}
+\end{figure}
+
+Even well-calibrated global classifiers exhibit pronounced operating-point drift across observing regimes (Figure~\ref{fig:bias}). Applying the single global $\mathrm{FPR}=5\%$ threshold from Protocol~A yields realized FPRs spanning $7.8\%$ ($G\le 10$) to $2.3\%$ ($G>16$), $8.2\%$ ($G_{\mathrm{BP}}-G_{\mathrm{RP}}\le 1.0$) to $3.0\%$ ($>3.2$), $2.4\%$ ($d\le 30$~pc) to $5.7\%$ ($d>85$~pc), and $4.1\%$ ($12<n_{\mathrm{vis}}\le 16$) to $7.2\%$ ($n_{\mathrm{vis}}>25$). By contrast, realized FPR varies far less across Galactic latitude $|b|$ ($4.2$--$5.7\%$), indicating that apparent magnitude, colour, distance, and scan coverage dominate threshold drift within 100~pc.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig6_bias_audit.pdf}
+  \caption{Protocol~A operating-point bias audit for \texttt{HistGBT} across apparent magnitude $G$, colour $G_{\mathrm{BP}}-G_{\mathrm{RP}}$, distance, and Galactic latitude $|b|$. While ROC-AUC (right axis) remains $0.88$--$0.96$ in every bin, applying one fixed global threshold produces substantial FPR and TPR drift across brightness, colour, and distance.}
+  \label{fig:bias}
+\end{figure}
+
+%% -------------------------------------------------------------------------
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+Our results highlight three practical guidelines for astroinformatics benchmarks using \emph{Gaia} DR3 NSS catalogues:
+
+\begin{enumerate}
+  \item \textbf{Dropping gated columns does not remove pipeline leakage.} When an upstream catalogue imposes cuts on $\mathrm{RUWE}>1.4$ and $\mathrm{ipd\_frac\_multi\_peak}\le 2$ \citep{Halbwachs2023}, correlated survey-error columns allow modern tree models to reconstruct the gate ($\mathrm{ROC\text{-}AUC}=0.9904$ in Protocol~0). Evaluations must therefore either condition \emph{within} the upstream gate (Protocol~A) or use an independent detection channel (Protocol~B).
+  \item \textbf{Interpreting $C^*$ inside $\mathrm{RUWE}>1.4$ requires physical care.} Low $C^*$ sharply distinguishes confirmed single-PSF astrometric orbits from the remaining $\mathrm{RUWE}>1.4$ population. However, high-$C^*$ unlabelled stars are \emph{not} purely false-positive singles: they include genuine partially resolved wide pairs and hierarchical multiples \citep{ElBadry2021,Arenou2023} whose blended BP/RP spectra prevent two-body single-PSF orbit fitting.
+  \item \textbf{Global thresholds are not invariant across stellar populations.} Target false-positive rates shift by $3.33\times$ across apparent magnitude ($7.81\%$ at $G\le 10$ vs.\ $2.34\%$ at $G>16$), $2.70\times$ across colour ($8.22\%$ vs.\ $3.05\%$), and $2.42\times$ across distance ($5.70\%$ vs.\ $2.35\%$), motivating magnitude- and colour-conditional calibration or local thresholds \citep{Penoyre2022}.
+\end{enumerate}
+
+Several limitations merit explicit note. First, negative labels are \emph{unlabelled} rather than confirmed single stars; accordingly, true astrophysical binary precision is likely higher than the NSS-referenced precision reported here, whereas recall against faint or face-on binaries remains unmeasured. We deliberately report NSS-calibrated probabilities rather than applying positive--unlabelled (PU) class-prior rescaling, because the DR3 NSS completeness varies strongly with orbital period, brightness, and companion mass ratio rather than being a single constant scalar. Second, GCNS excludes some bright saturated stars and relies on EDR3 photometry and astrometry; joining full DR3 tables adds \texttt{astrometric\_\allowbreak excess\_\allowbreak noise} and RV errors for $302{,}197$ and $169{,}633$ sources, respectively, though \texttt{dr3\_rv\_error} was omitted from primary models to prevent missingness-based brightness leakage. Third, because \emph{Gaia} DR3's \texttt{SB1}/\texttt{SB2} channel contains $1{,}733$ matched binaries within 100~pc and only $15$ \texttt{EclipsingBinary} systems, Protocol~B probes predominantly bright FGKM systems ($G_{\mathrm{med}}=8.3$--$9.6$~mag). Future work incorporating \emph{Gaia} DR4 epoch astrometry and external high-resolution imaging ground truth will directly break the single-PSF/resolved-pair degeneracy observed in $C^*$.
+
+%% -------------------------------------------------------------------------
+\section{Conclusions}
+\label{sec:conclusions}
+
+We audited \emph{Gaia} DR3 Non-Single-Star ground-truth labels across the complete $331{,}312$-star GCNS 100~pc sample and introduced a leak-free, reproducible benchmarking framework for binary-star classification:
+\begin{itemize}
+  \item Astrometric NSS subtypes (\texttt{Orbital}, \texttt{AstroSpectroSB1}, \texttt{Acceleration7}, \texttt{Acceleration9}) lie $100.00\%$ inside $\mathrm{RUWE}>1.4$ and $99.93$--$100.00\%$ inside $\mathrm{ipd\_frac\_multi\_peak}\le 2$, causing naive full-sample ML models to report inflated $\mathrm{ROC\text{-}AUC}=0.9937$ (and $0.9904$ even after removing the gated columns).
+  \item Conditioned strictly within the upstream gate (Protocol~A, $N=36{,}974$), \texttt{HistGBT} achieves $\mathrm{ROC\text{-}AUC}=0.9291$ and $\mathrm{PR\text{-}AUC}=0.7531$ (versus $0.6890$/$0.3552$ for \texttt{RUWE} alone), transfers cleanly across Galactic spatial blocks ($0.9284$), calibrates to $\mathrm{ECE}=0.0042$, and retains strong separation inside narrow magnitude slices using only astrometry, $C^*$, and colour.
+  \item Against independent spectroscopic and eclipsing binaries ($76.67\%$ strictly disjoint from \texttt{is\_astro\_nss}) under exact $1{:}10$ magnitude matching ($\mathrm{SMD}=-0.005$, no magnitude/S/N features), multi-modal \texttt{HistGBT} improves $\mathrm{ROC\text{-}AUC}$/$\mathrm{PR\text{-}AUC}$ from $0.8433$/$0.2860$ to $0.9263$/$0.5704$ ($0.8130$/$0.2482\to 0.9041$/$0.4673$ on strictly disjoint labels), and recovers $80.6\%$ of tight ($P\le 3$~d) \texttt{SB1}+\texttt{SB2} systems versus $48.2\%$ for $\mathrm{RUWE}>1.4$.
+  \item Fixed global probability thresholds drift by $3.33\times$ in realized FPR across apparent magnitude ($2.34\%$--$7.81\%$), $2.70\times$ across colour ($3.05\%$--$8.22\%$), and $2.42\times$ across distance ($2.35\%$--$5.70\%$), demonstrating that regime-stratified evaluation should accompany any published \emph{Gaia}-based ML binary catalogue.
+\end{itemize}
+
+%% -------------------------------------------------------------------------
+\section*{Declarations}
+
+\noindent\textbf{CRediT authorship contribution statement.} Anmay Raj: Conceptualization, Data curation, Methodology, Software, Formal analysis, Visualization, Writing -- original draft, Writing -- review \& editing.
+
+\noindent\textbf{Funding.} This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.
+
+\noindent\textbf{Declaration of competing interest.} The author declares no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\noindent\textbf{Data and code availability.} All raw inputs are publicly archived by ESA \emph{Gaia} DR3 (\url{https://cdn.gea.esac.esa.int/Gaia/gdr3/Non-single_stars/}) and the GAVO Heidelberg TAP mirror (\url{https://dc.g-vo.org/tap/sync}, tables \texttt{gcns.main} and \texttt{gaia.dr3lite}). The complete reproducible pipeline (\texttt{build\_\allowbreak dataset.py}, \texttt{run\_\allowbreak benchmark.py}, \texttt{revision\_\allowbreak checks.py}, \texttt{generate\_\allowbreak figures.py}), SHA-256 input manifest (\texttt{dataset\_\allowbreak audit.json}), machine-readable results (\texttt{results\_\allowbreak astrocomp.json}, \texttt{revision\_\allowbreak checks.json}), derived summary tables, and figure sources are prepared for open archival release on GitHub and Zenodo with persistent DOI prior to submission.
+
+\noindent\textbf{Acknowledgements.} This work has made use of data from the European Space Agency (ESA) mission \emph{Gaia} (\url{https://www.cosmos.esa.int/gaia}), processed by DPAC. The author acknowledges the GAVO Data Center at ARI Heidelberg for hosting \texttt{gcns.main} and \texttt{gaia.dr3lite}, and the developers of \texttt{numpy}, \texttt{pandas}, \texttt{scipy}, \texttt{scikit-learn}, \texttt{astropy}, and \texttt{matplotlib}.
+
+\begin{thebibliography}{99}
+
+\bibitem[Arenou et~al.(2023)]{Arenou2023}
+Gaia Collaboration, Arenou, F., et~al., 2023. Gaia Data Release 3: Stellar multiplicity, a teaser for the hidden treasure. A\&A 674, A34. \href{https://doi.org/10.1051/0004-6361/202243782}{doi:10.1051/0004-6361/202243782}
+
+\bibitem[Astropy Collaboration et~al.(2022)]{Astropy2022}
+Astropy Collaboration, Price-Whelan, A.M., et~al., 2022. The Astropy Project: Sustaining and growing a community-oriented open-source project and the latest major release (v5.0) of the core package. ApJ 935, 167. \href{https://doi.org/10.3847/1538-4357/ac7c74}{doi:10.3847/1538-4357/ac7c74}
+
+\bibitem[Belokurov et~al.(2020)]{Belokurov2020}
+Belokurov, V., Penoyre, Z., Oh, S., et~al., 2020. Unresolved stellar companions with Gaia DR2 astrometry. MNRAS 496, 1922--1940. \href{https://doi.org/10.1093/mnras/staa1522}{doi:10.1093/mnras/staa1522}
+
+\bibitem[El-Badry et~al.(2021)]{ElBadry2021}
+El-Badry, K., Rix, H.-W., Heintz, T.M., 2021. A million binaries from Gaia eDR3: sample selection and validation of Gaia parallax uncertainties. MNRAS 506, 2269--2295. \href{https://doi.org/10.1093/mnras/stab323}{doi:10.1093/mnras/stab323}
+
+\bibitem[Gaia Collaboration et~al.(2023)]{GaiaVallenari2023}
+Gaia Collaboration, Vallenari, A., et~al., 2023. Gaia Data Release 3: Summary of the content and survey properties. A\&A 674, A1. \href{https://doi.org/10.1051/0004-6361/202243940}{doi:10.1051/0004-6361/202243940}
+
+\bibitem[Guo et~al.(2017)]{Guo2017}
+Guo, C., Pleiss, G., Sun, Y., Weinberger, K.Q., 2017. On calibration of modern neural networks. Proc. ICML, PMLR 70, 1321--1330.
+
+\bibitem[Halbwachs et~al.(2023)]{Halbwachs2023}
+Halbwachs, J.-L., Pourbaix, D., Arenou, F., et~al., 2023. Gaia Data Release 3: Astrometric binary star processing. A\&A 674, A9. \href{https://doi.org/10.1051/0004-6361/202243969}{doi:10.1051/0004-6361/202243969}
+
+\bibitem[Kaufman et~al.(2012)]{Kaufman2012}
+Kaufman, S., Rosset, S., Perlich, C., Stitelman, O., 2012. Leakage in data mining: formulation, detection, and avoidance. ACM Trans. Knowl. Discov. Data 6(4), 15. \href{https://doi.org/10.1145/2382577.2382579}{doi:10.1145/2382577.2382579}
+
+\bibitem[Lindegren et~al.(2021)]{Lindegren2021_A2}
+Gaia Collaboration, Lindegren, L., Klioner, S.A., Hern\'andez, J., et~al., 2021. Gaia Early Data Release 3: The astrometric solution. A\&A 649, A2. \href{https://doi.org/10.1051/0004-6361/202039709}{doi:10.1051/0004-6361/202039709}
+
+\bibitem[Pedregosa et~al.(2011)]{Pedregosa2011}
+Pedregosa, F., et~al., 2011. Scikit-learn: Machine learning in Python. J. Mach. Learn. Res. 12, 2825--2830.
+
+\bibitem[Penoyre et~al.(2020)]{Penoyre2020}
+Penoyre, Z., Belokurov, V., Wyn Evans, N., Everall, A., Koposov, S.E., 2020. Binary deviations from single object astrometry. MNRAS 495, 321--337. \href{https://doi.org/10.1093/mnras/staa1148}{doi:10.1093/mnras/staa1148}
+
+\bibitem[Penoyre et~al.(2022)]{Penoyre2022}
+Penoyre, Z., Belokurov, V., Evans, N.W., 2022. Astrometric identification of nearby binary stars II: Astrometric binaries in the Gaia Catalogue of Nearby Stars. MNRAS 513, 5270--5289. \href{https://doi.org/10.1093/mnras/stac1147}{doi:10.1093/mnras/stac1147}
+
+\bibitem[Riello et~al.(2021)]{Riello2021}
+Riello, M., De Angeli, F., Evans, D.W., et~al., 2021. Gaia Early Data Release 3: Photometric content and validation. A\&A 649, A3. \href{https://doi.org/10.1051/0004-6361/202039587}{doi:10.1051/0004-6361/202039587}
+
+\bibitem[Roberts et~al.(2017)]{Roberts2017}
+Roberts, D.R., Bahn, V., Ciuti, S., et~al., 2017. Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. Ecography 40, 913--929. \href{https://doi.org/10.1111/ecog.02881}{doi:10.1111/ecog.02881}
+
+\bibitem[Saito and Rehmsmeier(2015)]{SaitoRehmsmeier2015}
+Saito, T., Rehmsmeier, M., 2015. The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets. PLoS ONE 10(3), e0118432. \href{https://doi.org/10.1371/journal.pone.0118432}{doi:10.1371/journal.pone.0118432}
+
+\bibitem[Smart et~al.(2021)]{Smart2021_GCNS}
+Gaia Collaboration, Smart, R.L., et~al., 2021. Gaia Early Data Release 3: The Gaia Catalogue of Nearby Stars. A\&A 649, A6. \href{https://doi.org/10.1051/0004-6361/202039498}{doi:10.1051/0004-6361/202039498}
+
+\end{thebibliography}
+
+\end{document}
