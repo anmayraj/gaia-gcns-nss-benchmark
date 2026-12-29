@@ -1,0 +1,37 @@
+{
+  "n_gcns": 331312,
+  "has_dr3_extra": true,
+  "n_dr3_extra_matched": 302197,
+  "n_dr3_rv_valid": 169633,
+  "input_sha256": {
+    "gcns_main_100pc.csv": "4199ab67fdad033c529e6f132a2319c57587f97a106bf107c97ef9a257cf7abe",
+    "NssTwoBodyOrbit_1.csv.gz": "df1b93069a88b36ae45d299f351eaf7b30edc00b9f959a7023e29214144b36ce",
+    "NssAccelerationAstro_1.csv.gz": "719dee988bca5a825f0ff8bfd1ca96a55bde65669df0d666e2e92895926b60d2",
+    "NssNonLinearSpectro_1.csv.gz": "4bb3ac4c3f1a7b34d6b17c34f4e3d72903d8a948eaa53d8195d9027e0e517eca",
+    "gaia_dr3_100pc_extra.csv": "be247748eabdb82f47295f38396e9914e997338aed63bf7b82f61d90b2c5731a"
+  },
+  "class_counts": {
+    "is_any_nss": 10832,
+    "is_any_tbo": 5959,
+    "is_astro_nss": 8861,
+    "is_orbital": 2669,
+    "is_astro_sb1": 1469,
+    "is_orbital_targeted": 385,
+    "is_sb1": 1382,
+    "is_sb2": 351,
+    "is_ecl": 15,
+    "is_acc7": 2505,
+    "is_acc9": 2218,
+    "is_nls": 529,
+    "is_spectro_only_source": 1731
+  },
+  "cmd_ridge": {
+    "n_ridge_pool": 196527,
+    "n_ridge_nodes": 71,
+    "color_domain": [
+      0.4177580000000001,
+      3.8910040000000023
+    ],
+    "n_valid_delta_mg": 307441
+  }
+}

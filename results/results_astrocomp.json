@@ -1,0 +1,424 @@
+{
+  "metadata": {
+    "seed": 20261229,
+    "n_gcns": 331312,
+    "has_dr3_extra": true,
+    "features_full_no_rv": [
+      "ruwe",
+      "rel_plx_err",
+      "pm_tot_masyr",
+      "pm_snr",
+      "astrometric_excess_noise",
+      "visibility_periods_used",
+      "phot_g_mean_mag",
+      "bp_rp",
+      "c_star",
+      "phot_bp_rp_excess_factor",
+      "log_g_snr",
+      "log_bp_snr",
+      "log_rp_snr",
+      "M_G",
+      "delta_mg",
+      "distance_pc",
+      "abs_gal_b_deg",
+      "ipd_frac_multi_peak"
+    ],
+    "features_no_gate": [
+      "rel_plx_err",
+      "pm_tot_masyr",
+      "pm_snr",
+      "visibility_periods_used",
+      "phot_g_mean_mag",
+      "bp_rp",
+      "c_star",
+      "phot_bp_rp_excess_factor",
+      "log_g_snr",
+      "log_bp_snr",
+      "log_rp_snr",
+      "M_G",
+      "delta_mg",
+      "distance_pc",
+      "abs_gal_b_deg"
+    ],
+    "overlaps": {
+      "tbo_and_acc": 123,
+      "tbo_and_nls": 15,
+      "acc_and_nls": 241
+    }
+  },
+  "protocols": {
+    "P0_Naive_Circular": {
+      "RUWE_only": {
+        "n_total": 331312,
+        "n_pos": 8861,
+        "prevalence": 0.026745182788429033,
+        "roc_auc": 0.9473060341448012,
+        "pr_auc": 0.21091673587460433,
+        "recall_at_fpr_1pct": 0.09468457284730843,
+        "thr_at_fpr_1pct": 0.23194060144311984,
+        "recall_at_fpr_5pct": 0.5027649249520371,
+        "thr_at_fpr_5pct": 0.21082004223062253,
+        "brier": 0.02168241298424846,
+        "ece": 0.00046247701230060236,
+        "runtime_s": 11.257429899999806
+      },
+      "Full_incl_RUWE_IPD": {
+        "n_total": 331312,
+        "n_pos": 8861,
+        "prevalence": 0.026745182788429033,
+        "roc_auc": 0.9936888053997538,
+        "pr_auc": 0.7479818151391496,
+        "recall_at_fpr_1pct": 0.7926870556370613,
+        "thr_at_fpr_1pct": 0.4351702383255733,
+        "recall_at_fpr_5pct": 0.9995485836813001,
+        "thr_at_fpr_5pct": 0.0054827643245484135,
+        "brier": 0.010379073004321024,
+        "ece": 0.0009860087885343095,
+        "runtime_s": 17.18059009999979
+      },
+      "Without_RUWE_IPD_AEN": {
+        "n_total": 331312,
+        "n_pos": 8861,
+        "prevalence": 0.026745182788429033,
+        "roc_auc": 0.9904092704152461,
+        "pr_auc": 0.7185462742446885,
+        "recall_at_fpr_1pct": 0.7468682992890193,
+        "thr_at_fpr_1pct": 0.38851140877081114,
+        "recall_at_fpr_5pct": 0.9803633901365534,
+        "thr_at_fpr_5pct": 0.013991674638095577,
+        "brier": 0.01148300845983211,
+        "ece": 0.0020238312336729038,
+        "runtime_s": 22.793439400000352
+      }
+    },
+    "PA_WithinGate": {
+      "Heuristic_RUWE": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.688954588469294,
+        "pr_auc": 0.35522456963893945,
+        "recall_at_fpr_1pct": 0.022460496613995486,
+        "thr_at_fpr_1pct": 26.444246,
+        "recall_at_fpr_5pct": 0.09616252821670429,
+        "thr_at_fpr_5pct": 16.02591
+      },
+      "Heuristic_abs_Cstar": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.24825571508198402,
+        "pr_auc": 0.15555203346062943,
+        "recall_at_fpr_1pct": 0.0,
+        "thr_at_fpr_1pct": 40.58639753992577,
+        "recall_at_fpr_5pct": 0.0,
+        "thr_at_fpr_5pct": 40.58639753992577
+      },
+      "Heuristic_bright_dMG": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.43131222348352427,
+        "pr_auc": 0.203256595155992,
+        "recall_at_fpr_1pct": 0.0024830699774266367,
+        "thr_at_fpr_1pct": 5.197767258392807,
+        "recall_at_fpr_5pct": 0.028329571106094808,
+        "thr_at_fpr_5pct": 1.3579864635666483
+      },
+      "Heuristic_AEN": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.6119885403687759,
+        "pr_auc": 0.2855370309605834,
+        "recall_at_fpr_1pct": 0.0074492099322799096,
+        "thr_at_fpr_1pct": 5.109952,
+        "recall_at_fpr_5pct": 0.0518058690744921,
+        "thr_at_fpr_5pct": 2.969767
+      },
+      "Unsup_Mahalanobis": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.4180454344942897,
+        "pr_auc": 0.1937606939387595,
+        "recall_at_fpr_1pct": 0.0028216704288939053,
+        "thr_at_fpr_1pct": 215.9404998197521,
+        "recall_at_fpr_5pct": 0.011512415349887133,
+        "thr_at_fpr_5pct": 59.914304029383224
+      },
+      "Unsup_IsolationForest": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.46466195115629677,
+        "pr_auc": 0.2117750507748785,
+        "recall_at_fpr_1pct": 0.0,
+        "thr_at_fpr_1pct": 0.7193484719106457,
+        "recall_at_fpr_5pct": 0.010270880361173814,
+        "thr_at_fpr_5pct": 0.5424844432400938
+      },
+      "LogReg": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.8633238005020193,
+        "pr_auc": 0.6091488633835811,
+        "recall_at_fpr_1pct": 0.07765237020316026,
+        "thr_at_fpr_1pct": 0.7864268464083898,
+        "recall_at_fpr_5pct": 0.34164785553047405,
+        "thr_at_fpr_5pct": 0.562759524127255,
+        "brier": 0.12563577367381273,
+        "ece": 0.024210698108468716,
+        "runtime_s": 0.9307701999996425
+      },
+      "RandomForest": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.9262409087091559,
+        "pr_auc": 0.7520789733934424,
+        "recall_at_fpr_1pct": 0.16613995485327313,
+        "thr_at_fpr_1pct": 0.7662885834726464,
+        "recall_at_fpr_5pct": 0.5281038374717832,
+        "thr_at_fpr_5pct": 0.5968277211809083,
+        "brier": 0.09492216915471334,
+        "ece": 0.02821834251394613,
+        "runtime_s": 8.05311519999941
+      },
+      "HistGBT": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.9290915445675789,
+        "pr_auc": 0.7530508787376049,
+        "recall_at_fpr_1pct": 0.16512415349887133,
+        "thr_at_fpr_1pct": 0.8125414953754947,
+        "recall_at_fpr_5pct": 0.5214446952595937,
+        "thr_at_fpr_5pct": 0.6500556138827142,
+        "brier": 0.09213771822706926,
+        "ece": 0.008012141376787057,
+        "roc_auc_ci95": [
+          0.9264882706195546,
+          0.9315432378448286
+        ],
+        "pr_auc_ci95": [
+          0.7437889167439753,
+          0.7617503244241741
+        ],
+        "runtime_s": 8.454648399999314
+      },
+      "MLP": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.9225311738678913,
+        "pr_auc": 0.7389515547572739,
+        "recall_at_fpr_1pct": 0.17020316027088037,
+        "thr_at_fpr_1pct": 0.8302427059743392,
+        "recall_at_fpr_5pct": 0.4996613995485327,
+        "thr_at_fpr_5pct": 0.6735099447533709,
+        "brier": 0.09656409048499982,
+        "ece": 0.00983402164835905,
+        "runtime_s": 16.278075100000024
+      },
+      "HistGBT_Spatial6F": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.9284117923783706,
+        "pr_auc": 0.7500055844787876,
+        "recall_at_fpr_1pct": 0.16049661399548532,
+        "thr_at_fpr_1pct": 0.8108488539185043,
+        "recall_at_fpr_5pct": 0.5215575620767494,
+        "thr_at_fpr_5pct": 0.6458599341622545,
+        "brier": 0.09257135048248985,
+        "ece": 0.008623992792299381,
+        "runtime_s": 3.577292199999647
+      },
+      "HistGBT_cal_sigmoid": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.9296002080211637,
+        "pr_auc": 0.7561400304395629,
+        "recall_at_fpr_1pct": 0.16376975169300226,
+        "thr_at_fpr_1pct": 0.8180797717858085,
+        "recall_at_fpr_5pct": 0.5207674943566591,
+        "thr_at_fpr_5pct": 0.6536396132975238,
+        "brier": 0.09184854921395887,
+        "ece": 0.007031971425792651,
+        "runtime_s": 8.07768969999961
+      },
+      "HistGBT_cal_isotonic": {
+        "n_total": 36974,
+        "n_pos": 8860,
+        "prevalence": 0.23962784659490452,
+        "roc_auc": 0.929347847469132,
+        "pr_auc": 0.7556164462950623,
+        "recall_at_fpr_1pct": 0.16602708803611738,
+        "thr_at_fpr_1pct": 0.7984403564514061,
+        "recall_at_fpr_5pct": 0.5233634311512415,
+        "thr_at_fpr_5pct": 0.6636664274794871,
+        "brier": 0.09193606655153495,
+        "ece": 0.0042104054587908555,
+        "runtime_s": 8.247184599999855
+      },
+      "RV_subset_no_rverr": {
+        "n_total": 26609,
+        "n_pos": 7037,
+        "prevalence": 0.2644593934383103,
+        "roc_auc": 0.9231997167986645,
+        "pr_auc": 0.763150956221809,
+        "recall_at_fpr_1pct": 0.15162711382691488,
+        "thr_at_fpr_1pct": 0.8259910794706786,
+        "recall_at_fpr_5pct": 0.49666050873951967,
+        "thr_at_fpr_5pct": 0.6714092024373084,
+        "brier": 0.09889566758448727,
+        "ece": 0.01053773642383662
+      },
+      "RV_subset_with_rverr": {
+        "n_total": 26609,
+        "n_pos": 7037,
+        "prevalence": 0.2644593934383103,
+        "roc_auc": 0.9274992368300212,
+        "pr_auc": 0.7736675375186038,
+        "recall_at_fpr_1pct": 0.16995878925678556,
+        "thr_at_fpr_1pct": 0.825994495403717,
+        "recall_at_fpr_5pct": 0.5171237743356544,
+        "thr_at_fpr_5pct": 0.6772994847020062,
+        "brier": 0.09590310328250547,
+        "ece": 0.00822546710925155
+      }
+    },
+    "PB_Independent_RV_ECL": {
+      "Heuristic_RUWE": {
+        "n_total": 322982,
+        "n_pos": 2276,
+        "prevalence": 0.007046832331213504,
+        "roc_auc": 0.8458931397367301,
+        "pr_auc": 0.039765016171460686,
+        "recall_at_fpr_1pct": 0.05755711775043937,
+        "thr_at_fpr_1pct": 19.431976,
+        "recall_at_fpr_5pct": 0.37082601054481545,
+        "thr_at_fpr_5pct": 5.2197056
+      },
+      "Heuristic_IPD": {
+        "n_total": 322982,
+        "n_pos": 2276,
+        "prevalence": 0.007046832331213504,
+        "roc_auc": 0.48798885542032994,
+        "pr_auc": 0.006861310429856377,
+        "recall_at_fpr_1pct": 0.0008787346221441124,
+        "thr_at_fpr_1pct": 78.0,
+        "recall_at_fpr_5pct": 0.04437609841827768,
+        "thr_at_fpr_5pct": 21.0
+      },
+      "Heuristic_abs_Cstar": {
+        "n_total": 322982,
+        "n_pos": 2276,
+        "prevalence": 0.007046832331213504,
+        "roc_auc": 0.19409591637220153,
+        "pr_auc": 0.003997703661595649,
+        "recall_at_fpr_1pct": 0.0,
+        "thr_at_fpr_1pct": 81.7454635406885,
+        "recall_at_fpr_5pct": 0.0008787346221441124,
+        "thr_at_fpr_5pct": 0.6055496279150767
+      },
+      "Heuristic_bright_dMG": {
+        "n_total": 322982,
+        "n_pos": 2276,
+        "prevalence": 0.007046832331213504,
+        "roc_auc": 0.6908780829952089,
+        "pr_auc": 0.014262572965845474,
+        "recall_at_fpr_1pct": 0.03602811950790861,
+        "thr_at_fpr_1pct": 1.568813248960753,
+        "recall_at_fpr_5pct": 0.1296133567662566,
+        "thr_at_fpr_5pct": 0.8437274678122408
+      },
+      "LogReg": {
+        "n_total": 322982,
+        "n_pos": 2276,
+        "prevalence": 0.007046832331213504,
+        "roc_auc": 0.9484722165093211,
+        "pr_auc": 0.17102328494039296,
+        "recall_at_fpr_1pct": 0.36862917398945516,
+        "thr_at_fpr_1pct": 0.0960493822512051,
+        "recall_at_fpr_5pct": 0.6757469244288224,
+        "thr_at_fpr_5pct": 0.036185282770914796,
+        "brier": 0.006334959344888261,
+        "ece": 0.0008468934627931992,
+        "runtime_s": 32.99549999999999
+      },
+      "RandomForest": {
+        "n_total": 322982,
+        "n_pos": 2276,
+        "prevalence": 0.007046832331213504,
+        "roc_auc": 0.983924748892922,
+        "pr_auc": 0.35875630859075014,
+        "recall_at_fpr_1pct": 0.6142355008787346,
+        "thr_at_fpr_1pct": 0.1487632995723546,
+        "recall_at_fpr_5pct": 0.9270650263620387,
+        "thr_at_fpr_5pct": 0.020760207450190745,
+        "brier": 0.005330733243555753,
+        "ece": 0.0010523412165678759,
+        "runtime_s": 88.47242170000027
+      },
+      "HistGBT": {
+        "n_total": 322982,
+        "n_pos": 2276,
+        "prevalence": 0.007046832331213504,
+        "roc_auc": 0.9836057813168063,
+        "pr_auc": 0.34166597858779996,
+        "recall_at_fpr_1pct": 0.6028119507908611,
+        "thr_at_fpr_1pct": 0.13375573410843175,
+        "recall_at_fpr_5pct": 0.9195957820738138,
+        "thr_at_fpr_5pct": 0.01519202006856404,
+        "brier": 0.005414651122656602,
+        "ece": 0.0006602852195392144,
+        "roc_auc_ci95": [
+          0.9823827489115512,
+          0.9848530190269936
+        ],
+        "pr_auc_ci95": [
+          0.32342584532519614,
+          0.3616266333452326
+        ],
+        "runtime_s": 7.703523499999392
+      },
+      "Bright_8_13p5_RUWE_only": {
+        "n_total": 82332,
+        "n_pos": 1657,
+        "prevalence": 0.020125831997279308,
+        "roc_auc": 0.8178358744741815,
+        "pr_auc": 0.06767084181123686,
+        "recall_at_fpr_1pct": 0.022329511164755584,
+        "thr_at_fpr_1pct": 28.416334,
+        "recall_at_fpr_5pct": 0.20700060350030175,
+        "thr_at_fpr_5pct": 10.1624365
+      },
+      "Bright_8_13p5_HistGBT_noMag": {
+        "n_total": 82332,
+        "n_pos": 1657,
+        "prevalence": 0.020125831997279308,
+        "roc_auc": 0.9432250854148359,
+        "pr_auc": 0.3230863321026454,
+        "recall_at_fpr_1pct": 0.31623415811707906,
+        "thr_at_fpr_1pct": 0.2872857165500931,
+        "recall_at_fpr_5pct": 0.6916113458056729,
+        "thr_at_fpr_5pct": 0.08668044682006805,
+        "brier": 0.015802340360255823,
+        "ece": 0.0011770866544519175,
+        "roc_auc_ci95": [
+          0.9386245229241903,
+          0.947663819870975
+        ],
+        "pr_auc_ci95": [
+          0.30095026244280293,
+          0.3497288285652908
+        ]
+      }
+    }
+  },
+  "total_runtime_s": 345.24759970000014
+}
